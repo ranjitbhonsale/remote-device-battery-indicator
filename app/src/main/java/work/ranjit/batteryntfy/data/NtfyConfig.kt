@@ -5,6 +5,10 @@ import android.os.Build
 data class NtfyConfig(
     val deviceName: String = Build.MODEL ?: "My Android Device",
     val serverUrl: String = "https://ntfy.sh",
+    val connectionMode: String = "public", // "public", "local", "tailscale", "custom"
+    val tailscaleIp: String = "",
+    val tailscalePort: String = "",
+    val tailscaleUseHttps: Boolean = false,
     val topic: String = defaultTopicForDevice(Build.MODEL ?: "My Android Device"),
     val authToken: String = "", // Optional Bearer token or Basic auth
     val defaultPriority: Int = 3, // 1: Min, 2: Low, 3: Default, 4: High, 5: Urgent
@@ -44,6 +48,24 @@ data class NtfyConfig(
     }
 
     companion object {
+        const val MODE_PUBLIC = "public"
+        const val MODE_LOCAL = "local"
+        const val MODE_TAILSCALE = "tailscale"
+        const val MODE_CUSTOM = "custom"
+
+        fun inferConnectionMode(serverUrl: String): String {
+            val clean = serverUrl.trim().removeSuffix("/").lowercase()
+            if (clean == "https://ntfy.sh" || clean == "http://ntfy.sh") return MODE_PUBLIC
+            if (clean.contains("192.168.1.20")) return MODE_LOCAL
+            val host = clean.removePrefix("http://").removePrefix("https://").substringBefore("/").substringBefore(":")
+            if (work.ranjit.batteryntfy.util.TailscaleHelper.isTailscaleIp(host) ||
+                work.ranjit.batteryntfy.util.TailscaleHelper.isTailscaleMagicDns(host)
+            ) {
+                return MODE_TAILSCALE
+            }
+            return MODE_CUSTOM
+        }
+
         fun defaultTopicForDevice(deviceName: String): String {
             val formatted = deviceName.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
             return if (formatted.isNotBlank()) formatted else "my-android-device"

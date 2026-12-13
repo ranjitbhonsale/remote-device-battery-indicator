@@ -13,6 +13,10 @@ class PreferencesRepository(context: Context) {
         prefs.edit().apply {
             putString(KEY_DEVICE_NAME, config.deviceName)
             putString(KEY_SERVER_URL, config.serverUrl)
+            putString(KEY_CONNECTION_MODE, config.connectionMode)
+            putString(KEY_TAILSCALE_IP, config.tailscaleIp)
+            putString(KEY_TAILSCALE_PORT, config.tailscalePort)
+            putBoolean(KEY_TAILSCALE_USE_HTTPS, config.tailscaleUseHttps)
             putString(KEY_TOPIC, config.topic)
             putString(KEY_AUTH_TOKEN, config.authToken)
             putInt(KEY_DEFAULT_PRIORITY, config.defaultPriority)
@@ -59,10 +63,30 @@ class PreferencesRepository(context: Context) {
         val defaultTopic = NtfyConfig.defaultTopicForDevice(loadedDeviceName)
         val rawTopic = prefs.getString(KEY_TOPIC, null)
         val loadedTopic = if (rawTopic.isNullOrBlank() || rawTopic.startsWith("battery-mon-")) defaultTopic else rawTopic
+        val loadedServerUrl = prefs.getString(KEY_SERVER_URL, defaultConfig.serverUrl) ?: defaultConfig.serverUrl
+        val loadedMode = prefs.getString(KEY_CONNECTION_MODE, null)
+            ?: NtfyConfig.inferConnectionMode(loadedServerUrl)
+        val storedTsIp = prefs.getString(KEY_TAILSCALE_IP, "") ?: ""
+        val storedTsPort = prefs.getString(KEY_TAILSCALE_PORT, "") ?: ""
+        val loadedTsIp = if (storedTsIp.isNotBlank()) storedTsIp
+        else if (loadedMode == NtfyConfig.MODE_TAILSCALE) work.ranjit.batteryntfy.util.TailscaleHelper.sanitizeHost(loadedServerUrl)
+        else ""
+        val loadedTsPort = if (storedTsPort.isNotBlank()) storedTsPort
+        else if (loadedMode == NtfyConfig.MODE_TAILSCALE) work.ranjit.batteryntfy.util.TailscaleHelper.extractPortIfPresent(loadedServerUrl) ?: ""
+        else ""
+        val loadedTsHttps = if (prefs.contains(KEY_TAILSCALE_USE_HTTPS)) {
+            prefs.getBoolean(KEY_TAILSCALE_USE_HTTPS, false)
+        } else {
+            loadedMode == NtfyConfig.MODE_TAILSCALE && loadedServerUrl.trim().lowercase().startsWith("https://")
+        }
 
         return NtfyConfig(
             deviceName = loadedDeviceName,
-            serverUrl = prefs.getString(KEY_SERVER_URL, defaultConfig.serverUrl) ?: defaultConfig.serverUrl,
+            serverUrl = loadedServerUrl,
+            connectionMode = loadedMode,
+            tailscaleIp = loadedTsIp,
+            tailscalePort = loadedTsPort,
+            tailscaleUseHttps = loadedTsHttps,
             topic = loadedTopic,
             authToken = prefs.getString(KEY_AUTH_TOKEN, defaultConfig.authToken) ?: defaultConfig.authToken,
             defaultPriority = prefs.getInt(KEY_DEFAULT_PRIORITY, defaultConfig.defaultPriority),
@@ -223,6 +247,10 @@ class PreferencesRepository(context: Context) {
     companion object {
         private const val KEY_DEVICE_NAME = "device_name"
         private const val KEY_SERVER_URL = "server_url"
+        private const val KEY_CONNECTION_MODE = "connection_mode"
+        private const val KEY_TAILSCALE_IP = "tailscale_ip"
+        private const val KEY_TAILSCALE_PORT = "tailscale_port"
+        private const val KEY_TAILSCALE_USE_HTTPS = "tailscale_use_https"
         private const val KEY_TOPIC = "topic"
         private const val KEY_AUTH_TOKEN = "auth_token"
         private const val KEY_DEFAULT_PRIORITY = "default_priority"
